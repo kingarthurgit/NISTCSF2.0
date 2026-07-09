@@ -1,0 +1,4 @@
+node_modules/
+dist/
+target/
+organizer/src-tauri/gen/schemas/

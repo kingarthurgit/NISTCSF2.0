@@ -1,0 +1,66 @@
+name: Build TidyDesk
+
+on:
+  push:
+    branches: ["main", "claude/file-org-subscription-app-s429s6"]
+    paths: ["organizer/**", ".github/workflows/build-organizer.yml"]
+    tags: ["tidydesk-v*"]
+  pull_request:
+    paths: ["organizer/**", ".github/workflows/build-organizer.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Core tests & frontend build (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: organizer/src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: organizer/package-lock.json
+      - name: Core unit tests
+        working-directory: organizer/src-tauri/core
+        run: |
+          cargo test
+          cargo clippy --all-targets -- -D warnings
+      - name: Frontend typecheck & build
+        working-directory: organizer
+        run: |
+          npm ci
+          npm run build
+
+  windows-installer:
+    name: Windows installer
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: organizer/src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: organizer/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: organizer
+        run: npm ci
+      - name: Build NSIS installer
+        working-directory: organizer
+        run: npm run tauri build
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TidyDesk-windows-installer
+          path: organizer/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
